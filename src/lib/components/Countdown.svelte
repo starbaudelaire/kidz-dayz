@@ -23,7 +23,7 @@
 			if (current < 0) {
 				clearInterval(interval);
 				phase = 'flash';
-				// Brief flash effect before completing
+				// Brief studio camera flash effect
 				setTimeout(() => {
 					show = false;
 					onComplete();
@@ -39,14 +39,14 @@
 
 {#if show}
 	<div class="countdown-overlay" class:flash={phase === 'flash'}>
-		<div class="countdown-backdrop"></div>
+		<!-- No dark opaque backdrop so user can see camera preview clearly! -->
 
 		{#if phase === 'countdown'}
 			{#if current > 0}
 				{#key current}
-					<div class="countdown-content">
-						<div class="countdown-ring-outer"></div>
-						<div class="countdown-ring-inner"></div>
+					<div class="countdown-display">
+						<div class="ring-pulse"></div>
+						<div class="ring-progress"></div>
 						<div class="countdown-number">
 							{current}
 						</div>
@@ -54,90 +54,91 @@
 				{/key}
 			{:else}
 				<div class="countdown-capture">
-					<div class="capture-burst"></div>
 					<div class="capture-icon">
-						<Camera size={64} strokeWidth={2} />
+						<Camera size={32} strokeWidth={2.5} />
 					</div>
 					<div class="capture-sparkles">
-						<Sparkles size={24} />
+						<Sparkles size={18} />
 					</div>
 				</div>
 			{/if}
-		{/if}
 
-		<div class="countdown-hint">
-			{#if current > 0}
-				Get ready!
-			{:else}
-				Say cheese! 📸
-			{/if}
-		</div>
+			<div class="countdown-badge">
+				{#if current > 0}
+					<span>Get Ready! 📸</span>
+				{:else}
+					<span>Say Cheese! ✨</span>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
 
 <style>
 	.countdown-overlay {
-		position: fixed;
+		position: absolute;
 		inset: 0;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 2rem;
+		align-items: flex-start;
+		justify-content: flex-start;
+		padding: 1.25rem;
+		gap: 0.5rem;
 		z-index: 200;
-		transition: background 0.2s;
+		pointer-events: none;
+		transition: background-color 0.15s ease-out;
 	}
 
+	/* Studio Flash Effect on capture */
 	.countdown-overlay.flash {
-		background: white !important;
+		background-color: rgba(255, 255, 255, 0.95) !important;
+		backdrop-filter: brightness(1.5);
 	}
 
-	.countdown-backdrop {
-		position: absolute;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.85);
-		backdrop-filter: blur(20px);
-	}
-
-	.countdown-content {
+	.countdown-display {
 		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		animation: scaleIn 0.4s var(--ease-out-back);
+		width: 90px;
+		height: 90px;
+		background: rgba(0, 0, 0, 0.7);
+		backdrop-filter: blur(8px);
+		border-radius: 50%;
+		border: 1px solid rgba(255, 255, 255, 0.15);
+		box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
 	}
 
-	.countdown-ring-outer {
+	.ring-pulse {
 		position: absolute;
-		width: 220px;
-		height: 220px;
+		inset: -8px;
 		border-radius: 50%;
-		border: 4px solid rgba(255, 255, 255, 0.1);
-		animation: ringExpand 1s ease-out infinite;
+		border: 2px solid rgba(255, 255, 255, 0.4);
+		animation: pulseExpand 1s ease-out infinite;
 	}
 
-	.countdown-ring-inner {
+	.ring-progress {
 		position: absolute;
-		width: 180px;
-		height: 180px;
+		inset: 0;
 		border-radius: 50%;
-		border: 6px solid var(--accent);
+		border: 4px solid hsl(var(--primary));
 		border-top-color: transparent;
-		animation: ringRotate 1s linear infinite;
+		animation: ringSpin 1s linear infinite;
+		box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
 	}
 
-	@keyframes ringExpand {
+	@keyframes pulseExpand {
 		0% {
 			transform: scale(0.9);
-			opacity: 0.8;
+			opacity: 0.9;
 		}
 		100% {
-			transform: scale(1.3);
+			transform: scale(1.25);
 			opacity: 0;
 		}
 	}
 
-	@keyframes ringRotate {
+	@keyframes ringSpin {
 		to {
 			transform: rotate(360deg);
 		}
@@ -146,34 +147,24 @@
 	.countdown-number {
 		position: relative;
 		z-index: 2;
-		font-family: var(--font-display);
-		font-size: clamp(100px, 25vw, 180px);
-		font-weight: 700;
-		color: #fff;
-		text-shadow: 0 0 60px rgba(255, 255, 255, 0.5);
-		animation: numberPop 0.5s var(--ease-out-back);
+		font-family: var(--font-sans);
+		font-size: 3rem;
+		font-weight: 800;
+		color: #ffffff;
+		line-height: 1;
+		text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+		animation: popIn 0.35s var(--ease-out-back);
 	}
 
-	@keyframes numberPop {
+	@keyframes popIn {
 		0% {
 			transform: scale(0.5);
 			opacity: 0;
 		}
-		50% {
+		70% {
 			transform: scale(1.1);
 		}
 		100% {
-			transform: scale(1);
-			opacity: 1;
-		}
-	}
-
-	@keyframes scaleIn {
-		from {
-			transform: scale(0.8);
-			opacity: 0;
-		}
-		to {
 			transform: scale(1);
 			opacity: 1;
 		}
@@ -184,84 +175,58 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		animation: captureFlash 0.3s var(--ease-out-expo);
-	}
-
-	@keyframes captureFlash {
-		0% {
-			transform: scale(0.8);
-			opacity: 0;
-		}
-		100% {
-			transform: scale(1);
-			opacity: 1;
-		}
-	}
-
-	.capture-burst {
-		position: absolute;
-		width: 200px;
-		height: 200px;
-		background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+		width: 90px;
+		height: 90px;
 		border-radius: 50%;
-		animation: burstExpand 0.5s ease-out forwards;
-	}
-
-	@keyframes burstExpand {
-		0% {
-			transform: scale(0.5);
-			opacity: 1;
-		}
-		100% {
-			transform: scale(2);
-			opacity: 0;
-		}
+		background: rgba(0, 0, 0, 0.85);
+		backdrop-filter: blur(8px);
+		color: white;
+		border: 2px solid rgba(255, 255, 255, 0.3);
+		box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+		animation: popIn 0.25s var(--ease-out-expo);
 	}
 
 	.capture-icon {
-		position: relative;
-		z-index: 2;
 		color: white;
-		filter: drop-shadow(0 0 40px rgba(255, 255, 255, 0.8));
 	}
 
 	.capture-sparkles {
 		position: absolute;
-		top: -20px;
-		right: -20px;
-		color: var(--secondary);
-		animation: sparkle 0.3s ease-out;
+		top: -6px;
+		right: -6px;
+		color: #f59e0b;
+		animation: floatSparkle 0.4s ease-out;
 	}
 
-	@keyframes sparkle {
-		0% {
-			transform: scale(0) rotate(-30deg);
-			opacity: 0;
+	@keyframes floatSparkle {
+		from {
+			transform: scale(0) rotate(-45deg);
 		}
-		100% {
-			transform: scale(1) rotate(0deg);
-			opacity: 1;
+		to {
+			transform: scale(1) rotate(0);
 		}
 	}
 
-	.countdown-hint {
-		position: relative;
-		z-index: 2;
-		font-family: var(--font-body);
-		font-size: 1.25rem;
-		font-weight: 600;
-		color: rgba(255, 255, 255, 0.8);
-		padding: 0.75rem 1.5rem;
-		background: rgba(255, 255, 255, 0.1);
-		border-radius: 999px;
-		backdrop-filter: blur(10px);
-		animation: slideUp 0.5s var(--ease-out-expo) 0.2s both;
+	.countdown-badge {
+		font-family: var(--font-sans);
+		font-size: 0.875rem;
+		font-weight: 700;
+		color: #ffffff;
+		padding: 0.4rem 1rem;
+		background: rgba(0, 0, 0, 0.8);
+		border-radius: 9999px;
+		backdrop-filter: blur(8px);
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+		animation: slideUp 0.3s ease-out;
+		text-align: center;
+		width: max-content;
 	}
 
 	@keyframes slideUp {
 		from {
 			opacity: 0;
-			transform: translateY(20px);
+			transform: translateY(8px);
 		}
 		to {
 			opacity: 1;

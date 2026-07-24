@@ -6,8 +6,8 @@
 	import LayoutSelector from '$lib/components/LayoutSelector.svelte';
 	import FrameSelector from '$lib/components/FrameSelector.svelte';
 	import { photoStore } from '$lib/stores/photos.svelte';
-	import { createPhotoStrip, downloadImage, generateDemoPhoto } from '$lib/utils/canvas';
-	import type { Photo } from '$lib/types/photo';
+	import { createPhotoStrip, downloadImage, generateDemoPhoto, downloadDoubleStripPDF } from '$lib/utils/canvas';
+	import type { Photo, PhotoStrip as PhotoStripType } from '$lib/types/photo';
 	import {
 		Camera as CameraIcon,
 		Images as GalleryIcon,
@@ -15,7 +15,9 @@
 		RotateCcw as ResetIcon,
 		FlaskConical as DemoIcon,
 		Sparkles,
-		Github
+		Github,
+		Aperture,
+		Printer as PrintIcon
 	} from 'lucide-svelte';
 
 	let cameraCapture: (() => Promise<string | null>) | null = null;
@@ -23,7 +25,11 @@
 	let capturing = $state(false);
 	let activeTab = $state<'camera' | 'gallery'>('camera');
 	let demoMode = $state(false);
-	let downloading = $state(false);
+	let downloadingStrip = $state(false);
+	let downloadingPDF = $state(false);
+	let currentStripIndex = $state(0); // 0 untuk Strip 1, 1 untuk Strip 2
+	let strip1Saved = $state<PhotoStripType | null>(null);
+	let strip2Saved = $state<PhotoStripType | null>(null);
 
 	function addDemoPhoto() {
 		if (!photoStore.canCapture) return;
@@ -60,115 +66,249 @@
 		showCountdown = false;
 	}
 
-	async function createAndDownloadStrip() {
-		if (photoStore.photos.length === 0 || downloading) return;
+	function goToNextStrip() {
+		if (currentStripIndex === 0 && photoStore.photos.length > 0) {
+			if (!strip1Saved) {
+				strip1Saved = photoStore.createPhotoStrip();
+			} else {
+				strip1Saved.layout = photoStore.currentLayout;
+				strip1Saved.frame = photoStore.selectedFrame;
+				strip1Saved.background = photoStore.selectedBackground;
+				strip1Saved.customTemplate = photoStore.activeCustomTemplate || undefined;
+			}
+			
+			currentStripIndex = 1;
+			
+			if (strip2Saved) {
+				photoStore.photos = [...strip2Saved.photos];
+				photoStore.captureCount = strip2Saved.photos.length;
+			} else {
+				photoStore.clearPhotos();
+			}
+		}
+	}
 
-		downloading = true;
+	function goToPreviousStrip() {
+		if (currentStripIndex === 1) {
+			if (photoStore.photos.length > 0) {
+				if (!strip2Saved) {
+					strip2Saved = photoStore.createPhotoStrip();
+				} else {
+					strip2Saved.layout = photoStore.currentLayout;
+					strip2Saved.frame = photoStore.selectedFrame;
+					strip2Saved.background = photoStore.selectedBackground;
+					strip2Saved.customTemplate = photoStore.activeCustomTemplate || undefined;
+				}
+			}
+			
+			currentStripIndex = 0;
+			
+			if (strip1Saved) {
+				photoStore.photos = [...strip1Saved.photos];
+				photoStore.captureCount = strip1Saved.photos.length;
+			}
+		}
+	}
+
+	function clearCurrentStrip() {
+		photoStore.clearPhotos();
+		if (currentStripIndex === 0) {
+			if (strip1Saved) {
+				photoStore.removePhotoStrip(strip1Saved.id);
+				strip1Saved = null;
+			}
+		} else {
+			if (strip2Saved) {
+				photoStore.removePhotoStrip(strip2Saved.id);
+				strip2Saved = null;
+			}
+		}
+	}
+
+	function handleReset() {
+		if (strip1Saved && strip2Saved) {
+			resetPhotos();
+		} else {
+			clearCurrentStrip();
+		}
+	}
+
+	async function createAndDownloadStrip() {
+		if (photoStore.photos.length === 0 || downloadingStrip || downloadingPDF) return;
+
+		downloadingStrip = true;
 		try {
-			const strip = photoStore.createPhotoStrip();
+			let strip: PhotoStripType;
+			if (currentStripIndex === 0) {
+				if (!strip1Saved) {
+					strip1Saved = photoStore.createPhotoStrip();
+				} else {
+					strip1Saved.layout = photoStore.currentLayout;
+					strip1Saved.frame = photoStore.selectedFrame;
+					strip1Saved.background = photoStore.selectedBackground;
+					strip1Saved.customTemplate = photoStore.activeCustomTemplate || undefined;
+				}
+				strip = strip1Saved;
+			} else {
+				if (!strip2Saved) {
+					strip2Saved = photoStore.createPhotoStrip();
+				} else {
+					strip2Saved.layout = photoStore.currentLayout;
+					strip2Saved.frame = photoStore.selectedFrame;
+					strip2Saved.background = photoStore.selectedBackground;
+					strip2Saved.customTemplate = photoStore.activeCustomTemplate || undefined;
+				}
+				strip = strip2Saved;
+			}
+
 			const stripDataUrl = await createPhotoStrip(
 				strip.photos,
 				strip.layout,
 				strip.frame,
-				strip.background
+				strip.background,
+				strip.customTemplate
 			);
 			downloadImage(stripDataUrl, `photobooth-${Date.now()}.png`);
 		} finally {
-			downloading = false;
+			downloadingStrip = false;
+		}
+	}
+
+	async function createAndDownloadPDF() {
+		if (photoStore.photos.length === 0 || !strip1Saved || downloadingStrip || downloadingPDF) return;
+
+		downloadingPDF = true;
+		try {
+			if (!strip2Saved) {
+				strip2Saved = photoStore.createPhotoStrip();
+			} else {
+				strip2Saved.layout = photoStore.currentLayout;
+				strip2Saved.frame = photoStore.selectedFrame;
+				strip2Saved.background = photoStore.selectedBackground;
+				strip2Saved.customTemplate = photoStore.activeCustomTemplate || undefined;
+			}
+
+			const strip1DataUrl = await createPhotoStrip(
+				strip1Saved.photos,
+				strip1Saved.layout,
+				strip1Saved.frame,
+				strip1Saved.background,
+				strip1Saved.customTemplate
+			);
+
+			const strip2DataUrl = await createPhotoStrip(
+				strip2Saved.photos,
+				strip2Saved.layout,
+				strip2Saved.frame,
+				strip2Saved.background,
+				strip2Saved.customTemplate
+			);
+
+			await downloadDoubleStripPDF(strip1DataUrl, strip2DataUrl, `photobooth-4R-${Date.now()}.pdf`);
+		} finally {
+			downloadingPDF = false;
 		}
 	}
 
 	function resetPhotos() {
 		photoStore.clearPhotos();
+		strip1Saved = null;
+		strip2Saved = null;
+		currentStripIndex = 0;
 	}
 </script>
 
 <svelte:head>
-	<title>Photo Booth — Capture Memories</title>
+	<title>Photo Booth Studio — Capture Memories</title>
 	<meta
 		name="description"
-		content="A beautiful web-based photo booth with filters, layouts, and instant downloads"
+		content="A clean, modern web-based photo booth with custom PNG layout templates and instant downloads"
 	/>
 </svelte:head>
 
 <div class="app">
-	<!-- Decorative gradient orb -->
-	<div class="ambient-orb ambient-orb-1"></div>
-	<div class="ambient-orb ambient-orb-2"></div>
-
-	<header class="header glass">
-		<div class="header-content">
-			<div class="logo">
-				<div class="logo-icon">
-					<CameraIcon size={22} strokeWidth={2.5} />
+	<header class="header">
+		<div class="header-container">
+			<div class="brand">
+				<div class="brand-logo">
+					<Aperture size={20} class="brand-icon" />
 				</div>
-				<div class="logo-text">
-					<h1 class="title">Photo Booth</h1>
-					<span class="tagline">Capture the moment</span>
+				<div class="brand-info">
+					<div class="title-row">
+						<h1 class="app-title">Photo Booth</h1>
+						<span class="version-badge">Studio</span>
+					</div>
 				</div>
 			</div>
-			<nav class="tabs">
+
+			<!-- shadcn Segmented Control Nav -->
+			<nav class="nav-tabs">
 				<button
-					class="tab"
+					class="nav-tab"
 					class:active={demoMode}
 					onclick={() => (demoMode = !demoMode)}
 					type="button"
-					title="Demo mode uses placeholder images"
+					title="Toggle demo mode with generated photos"
 				>
-					<DemoIcon size={18} />
+					<DemoIcon size={15} />
 					<span>Demo</span>
 				</button>
-				<div class="tab-divider"></div>
+				<div class="tab-separator"></div>
 				<button
-					class="tab"
+					class="nav-tab"
 					class:active={activeTab === 'camera'}
 					onclick={() => (activeTab = 'camera')}
 					type="button"
 				>
-					<CameraIcon size={18} />
-					<span>Camera</span>
+					<CameraIcon size={15} />
+					<span>Booth</span>
 				</button>
 				<button
-					class="tab"
+					class="nav-tab"
 					class:active={activeTab === 'gallery'}
 					onclick={() => (activeTab = 'gallery')}
 					type="button"
 				>
-					<GalleryIcon size={18} />
+					<GalleryIcon size={15} />
 					<span>Gallery</span>
 					{#if photoStore.photoStrips.length > 0}
-						<span class="badge">{photoStore.photoStrips.length}</span>
+						<span class="count-pill">{photoStore.photoStrips.length}</span>
 					{/if}
 				</button>
 			</nav>
 		</div>
 	</header>
 
-	<main class="main">
+	<main class="main-content">
 		{#if activeTab === 'camera'}
-			<div class="camera-section">
-				<div class="camera-wrapper">
+			<div class="booth-layout">
+				<div class="booth-viewport">
 					{#if demoMode}
-						<div class="demo-placeholder">
-							<div class="demo-icon-wrapper">
-								<Sparkles size={48} strokeWidth={1.5} />
+						<div class="demo-card">
+							<div class="demo-icon-ring">
+								<Sparkles size={36} />
 							</div>
-							<h2>Demo Mode</h2>
-							<p>Experience the app with colorful placeholder images</p>
-							<div class="demo-hint">
-								<span>Tap the button below to add photos</span>
+							<h2>Demo Mode Active</h2>
+							<p>Generate colorful demo photos instantly without accessing camera</p>
+							<div class="demo-badge">
+								<span>Tap the shutter button below</span>
 							</div>
 						</div>
 					{:else}
 						<Camera
 							count={photoStore.captureCount}
+							max={photoStore.maxPhotos}
 							exposeCapture={(fn: () => Promise<string | null>) => (cameraCapture = fn)}
 						/>
 					{/if}
+
+					{#if showCountdown}
+						<Countdown onComplete={onCountdownComplete} />
+					{/if}
 				</div>
 
-				<div class="controls">
-					<div class="control-row">
+				<div class="booth-sidebar">
+					<div class="controls-grid">
 						<LayoutSelector />
 						<FrameSelector />
 					</div>
@@ -177,635 +317,685 @@
 				</div>
 			</div>
 		{:else}
-			<div class="gallery-section">
+			<div class="gallery-view">
 				<Gallery />
 			</div>
 		{/if}
 	</main>
 
-	<!-- Floating Action Button -->
-	<div class="fab-container">
+	<!-- shadcn Floating Shutter Action Bar -->
+	<div class="action-bar-container">
+		<!-- Session Indicator Pill -->
+		<div class="session-badge">
+			<span class="badge-dot"></span>
+			<span>Strip {currentStripIndex + 1} dari 2</span>
+		</div>
+
 		{#if photoStore.canCapture}
-			{#if demoMode}
-				<button
-					class="fab fab-demo"
-					onclick={addDemoPhoto}
-					type="button"
-					aria-label="Add demo photo {photoStore.captureCount + 1} of 4"
-				>
-					<div class="fab-pulse"></div>
-					<div class="fab-inner">
-						<DemoIcon size={28} strokeWidth={2} />
-					</div>
-				</button>
-			{:else}
-				<button
-					class="fab fab-capture"
-					onclick={startCapture}
-					disabled={capturing}
-					type="button"
-					aria-label="Take photo {photoStore.captureCount + 1} of 4"
-				>
-					<div class="fab-pulse"></div>
-					<div class="fab-inner">
-						<CameraIcon size={28} strokeWidth={2} />
-					</div>
-				</button>
-			{/if}
-			<span class="fab-label">{photoStore.captureCount}/4 photos</span>
+			<div class="capture-actions">
+				{#if currentStripIndex === 1}
+					<button
+						class="btn-back-capture"
+						onclick={goToPreviousStrip}
+						disabled={capturing}
+						type="button"
+						title="Kembali ke Strip 1"
+					>
+						<span>← Strip 1</span>
+					</button>
+				{/if}
+
+				{#if demoMode}
+					<button
+						class="shutter-btn shutter-demo"
+						onclick={addDemoPhoto}
+						type="button"
+						aria-label="Add demo photo {photoStore.captureCount + 1} of {photoStore.maxPhotos}"
+					>
+						<div class="shutter-ring"></div>
+						<div class="shutter-core">
+							<DemoIcon size={26} />
+						</div>
+					</button>
+				{:else}
+					<button
+						class="shutter-btn shutter-capture"
+						onclick={startCapture}
+						disabled={capturing}
+						type="button"
+						aria-label="Take photo {photoStore.captureCount + 1} of {photoStore.maxPhotos}"
+					>
+						<div class="shutter-ring"></div>
+						<div class="shutter-core">
+							<CameraIcon size={26} />
+						</div>
+					</button>
+				{/if}
+			</div>
+			
+			<div class="shutter-status">
+				<span class="status-dot"></span>
+				<span>{photoStore.captureCount} of {photoStore.maxPhotos} Captured</span>
+			</div>
 		{:else}
-			<div class="fab-group">
+			<div class="action-group">
+				{#if currentStripIndex === 1}
+					<button
+						class="btn-download btn-pdf"
+						onclick={goToPreviousStrip}
+						disabled={downloadingStrip || downloadingPDF}
+						type="button"
+						title="Kembali ke Strip 1"
+					>
+						<span>← Strip 1</span>
+					</button>
+				{/if}
+
 				<button
-					class="fab fab-download"
-					class:loading={downloading}
+					class="btn-download"
+					class:loading={downloadingStrip}
 					onclick={createAndDownloadStrip}
-					disabled={downloading}
+					disabled={downloadingStrip || downloadingPDF}
 					type="button"
 					aria-label="Download photo strip"
 				>
-					{#if downloading}
-						<span class="fab-spinner"></span>
+					{#if downloadingStrip}
+						<span class="btn-spinner"></span>
+						<span>Generating...</span>
 					{:else}
-						<DownloadIcon size={24} strokeWidth={2} />
+						<DownloadIcon size={18} />
+						<span>Download PNG</span>
 					{/if}
 				</button>
+
+				{#if currentStripIndex === 0}
+					<button
+						class="btn-download btn-next"
+						onclick={goToNextStrip}
+						disabled={downloadingStrip || downloadingPDF}
+						type="button"
+						aria-label="Lanjut ke Strip 2"
+					>
+						<span>Strip 2 →</span>
+					</button>
+				{:else}
+					<button
+						class="btn-download btn-pdf-primary"
+						class:loading={downloadingPDF}
+						onclick={createAndDownloadPDF}
+						disabled={downloadingStrip || downloadingPDF || !strip1Saved}
+						type="button"
+						aria-label="Print PDF (4R)"
+					>
+						{#if downloadingPDF}
+							<span class="btn-spinner"></span>
+							<span>Generating...</span>
+						{:else}
+							<PrintIcon size={18} />
+							<span>PDF (10x15cm)</span>
+						{/if}
+					</button>
+				{/if}
+
 				<button
-					class="fab fab-reset"
-					onclick={resetPhotos}
+					class="btn-reset"
+					onclick={handleReset}
+					disabled={downloadingStrip || downloadingPDF}
 					type="button"
-					aria-label="Start over with new photos"
+					title={strip1Saved && strip2Saved ? "Mulai Sesi Baru (Reset Semua)" : "Ambil Ulang Strip Ini"}
+					aria-label="Reset"
 				>
-					<ResetIcon size={22} strokeWidth={2} />
+					<ResetIcon size={18} />
 				</button>
 			</div>
-			<span class="fab-label fab-label-complete">Ready to download!</span>
+			
+			{#if currentStripIndex === 1 && !strip1Saved}
+				<span class="pdf-hint">Selesaikan Strip 1 terlebih dahulu</span>
+			{:else}
+				{#if !strip1Saved}
+					<span class="pdf-hint">Ambil Strip 2 untuk mengunduh PDF (4R)</span>
+				{/if}
+			{/if}
 		{/if}
 	</div>
 
 	<footer class="footer">
-		<div class="footer-content">
-			<p class="footer-made">
-				Made with <span class="heart">❤️</span> by
-				<a href="https://github.com/AungMyoKyaw" target="_blank" rel="noopener">Aung Myo Kyaw</a>
+		<div class="footer-container">
+			<p>
+				Photo Booth Studio • Built with <a href="https://svelte.dev" target="_blank" rel="noopener">Svelte 5</a> & <a href="https://tailwindcss.com" target="_blank" rel="noopener">Tailwind</a>
 			</p>
-			<div class="footer-links">
-				<a href="https://svelte.dev" target="_blank" rel="noopener" class="footer-tech">
-					Svelte 5
-				</a>
-				<span class="footer-dot">•</span>
-				<a
-					href="https://github.com/AungMyoKyaw/photo-booth"
-					target="_blank"
-					rel="noopener"
-					class="footer-github"
-				>
-					<Github size={16} />
-					<span>GitHub</span>
-				</a>
-			</div>
+			<a href="https://github.com/AungMyoKyaw/photo-booth" target="_blank" rel="noopener" class="footer-github">
+				<Github size={14} />
+				<span>GitHub</span>
+			</a>
 		</div>
 	</footer>
 </div>
 
-{#if showCountdown}
-	<Countdown onComplete={onCountdownComplete} />
-{/if}
 
 <style>
 	.app {
 		min-height: 100vh;
-		min-height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		position: relative;
-		z-index: 1;
+		background-color: hsl(var(--background));
+		color: hsl(var(--foreground));
 	}
 
-	/* Ambient gradient orbs */
-	.ambient-orb {
-		position: fixed;
-		border-radius: 50%;
-		filter: blur(80px);
-		pointer-events: none;
-		z-index: 0;
-	}
-
-	.ambient-orb-1 {
-		top: -20%;
-		right: -10%;
-		width: 600px;
-		height: 600px;
-		background: radial-gradient(circle, rgba(var(--accent-rgb), 0.12) 0%, transparent 70%);
-		animation: float 15s ease-in-out infinite;
-	}
-
-	.ambient-orb-2 {
-		bottom: -30%;
-		left: -20%;
-		width: 800px;
-		height: 800px;
-		background: radial-gradient(circle, rgba(245, 158, 11, 0.08) 0%, transparent 70%);
-		animation: float 20s ease-in-out infinite reverse;
-	}
-
-	/* Header */
+	/* Header Navbar */
 	.header {
 		position: sticky;
 		top: 0;
 		z-index: 50;
-		padding: 0.75rem 1rem;
-		border-bottom: 1px solid var(--border-color);
-		animation: slideDown 0.5s var(--ease-out-expo);
+		background: hsl(var(--background) / 0.8);
+		backdrop-filter: blur(12px);
+		-webkit-backdrop-filter: blur(12px);
+		border-bottom: 1px solid hsl(var(--border));
 	}
 
-	.header-content {
-		max-width: 1200px;
+	.header-container {
+		max-width: 1280px;
 		margin: 0 auto;
+		padding: 0.75rem 1.25rem;
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
+		justify-content: space-between;
 		gap: 1rem;
 	}
 
-	.logo {
+	.brand {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
 	}
 
-	.logo-icon {
+	.brand-logo {
+		width: 36px;
+		height: 36px;
+		border-radius: hsl(var(--radius));
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 40px;
-		height: 40px;
-		background: var(--gradient-accent);
-		border-radius: 12px;
-		color: white;
-		box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-	}
-
-	.logo-text {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.title {
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-		font-weight: 700;
-		color: var(--text-primary);
-		line-height: 1.1;
-		letter-spacing: -0.02em;
-	}
-
-	.tagline {
-		font-size: 0.75rem;
-		color: var(--text-muted);
-		font-weight: 500;
-	}
-
-	/* Navigation tabs */
-	.tabs {
-		display: flex;
-		align-items: center;
-		gap: 0.375rem;
-		padding: 0.25rem;
-		background: var(--bg-tertiary);
-		border-radius: 12px;
-	}
-
-	.tab-divider {
-		width: 1px;
-		height: 24px;
-		background: var(--border-color);
-		margin: 0 0.25rem;
-	}
-
-	.tab {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.5rem 0.875rem;
-		background: transparent;
-		border: none;
-		border-radius: 8px;
-		font-family: var(--font-body);
-		font-size: 0.875rem;
-		font-weight: 500;
-		cursor: pointer;
-		transition: all 0.2s var(--ease-out-expo);
-		color: var(--text-secondary);
-		position: relative;
-	}
-
-	.tab:hover {
-		background: var(--bg-secondary);
-		color: var(--text-primary);
-	}
-
-	.tab.active {
-		background: var(--bg-secondary);
-		color: var(--accent);
 		box-shadow: var(--shadow-sm);
 	}
 
-	.tab.active :global(svg) {
-		color: var(--accent);
-	}
-
-	.badge {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 18px;
-		height: 18px;
-		padding: 0 6px;
-		background: var(--accent);
-		color: white;
-		border-radius: 9px;
-		font-size: 0.7rem;
-		font-weight: 700;
-		font-family: var(--font-mono);
-	}
-
-	/* Main content */
-	.main {
-		flex: 1;
-		padding: 1.5rem 1rem;
-		padding-bottom: calc(10rem + var(--safe-area-inset-bottom));
-		max-width: 1200px;
-		margin: 0 auto;
-		width: 100%;
-		animation: fadeIn 0.6s var(--ease-out-expo);
-	}
-
-	.camera-section {
-		display: grid;
-		gap: 1.5rem;
-	}
-
-	.camera-wrapper {
-		max-width: 800px;
-		margin: 0 auto;
-		width: 100%;
-	}
-
-	/* Demo placeholder */
-	.demo-placeholder {
+	.brand-info {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		gap: 1rem;
-		padding: 4rem 2rem;
-		text-align: center;
-		background: var(--bg-secondary);
-		border: 2px dashed var(--border-color);
-		border-radius: 1.5rem;
-		min-height: 400px;
-		position: relative;
-		overflow: hidden;
 	}
 
-	.demo-placeholder::before {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: var(--gradient-warm);
-		opacity: 0.5;
-	}
-
-	.demo-icon-wrapper {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 80px;
-		height: 80px;
-		background: var(--gradient-accent);
-		border-radius: 24px;
-		color: white;
-		box-shadow: 0 8px 32px rgba(var(--accent-rgb), 0.3);
-		animation: float 3s ease-in-out infinite;
-	}
-
-	.demo-placeholder h2 {
-		position: relative;
-		font-family: var(--font-display);
-		font-size: 1.75rem;
-		font-weight: 700;
-		color: var(--text-primary);
-		margin: 0;
-	}
-
-	.demo-placeholder p {
-		position: relative;
-		font-size: 1rem;
-		color: var(--text-secondary);
-		margin: 0;
-	}
-
-	.demo-hint {
-		position: relative;
+	.title-row {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.5rem 1rem;
-		background: var(--bg-tertiary);
-		border-radius: 999px;
-		font-size: 0.875rem;
-		color: var(--text-muted);
-		margin-top: 0.5rem;
 	}
 
-	/* Controls */
-	.controls {
-		display: grid;
-		gap: 1rem;
-		max-width: 800px;
+	.app-title {
+		font-size: 1.05rem;
+		font-weight: 700;
+		letter-spacing: -0.025em;
+		margin: 0;
+	}
+
+	.version-badge {
+		font-size: 0.65rem;
+		font-weight: 600;
+		padding: 0.15rem 0.45rem;
+		border-radius: 9999px;
+		background: hsl(var(--muted));
+		color: hsl(var(--muted-foreground));
+		border: 1px solid hsl(var(--border));
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+
+	/* shadcn Segmented Control Tabs */
+	.nav-tabs {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.25rem;
+		background: hsl(var(--muted));
+		border-radius: calc(var(--radius) + 2px);
+		border: 1px solid hsl(var(--border) / 0.6);
+	}
+
+	.tab-separator {
+		width: 1px;
+		height: 16px;
+		background: hsl(var(--border));
+		margin: 0 2px;
+	}
+
+	.nav-tab {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.4rem 0.75rem;
+		border-radius: var(--radius);
+		border: none;
+		background: transparent;
+		color: hsl(var(--muted-foreground));
+		font-family: var(--font-sans);
+		font-size: 0.8125rem;
+		font-weight: 600;
+		cursor: pointer;
+		transition: all 0.15s ease;
+	}
+
+	.nav-tab:hover {
+		color: hsl(var(--foreground));
+	}
+
+	.nav-tab.active {
+		background: hsl(var(--card));
+		color: hsl(var(--foreground));
+		box-shadow: var(--shadow-xs);
+	}
+
+	.count-pill {
+		font-size: 0.65rem;
+		font-weight: 700;
+		padding: 0.1/0.4rem;
+		border-radius: 9999px;
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
+	}
+
+	/* Main Section */
+	.main-content {
+		flex: 1;
+		max-width: 1280px;
 		margin: 0 auto;
+		width: 100%;
+		padding: 1.5rem 1.25rem;
+		padding-bottom: calc(8rem + var(--safe-area-inset-bottom));
 	}
 
-	.control-row {
+	.booth-layout {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 1.5rem;
+	}
+
+	@media (min-width: 1024px) {
+		.booth-layout {
+			grid-template-columns: 1.1fr 0.9fr;
+			align-items: start;
+		}
+	}
+
+	.booth-viewport {
+		width: 100%;
+		position: relative;
+	}
+
+	.demo-card {
+		background: hsl(var(--card));
+		border: 1px solid hsl(var(--border));
+		border-radius: calc(var(--radius) * 1.5);
+		padding: 4rem 2rem;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1rem;
+		box-shadow: var(--shadow-sm);
+	}
+
+	.demo-icon-ring {
+		width: 64px;
+		height: 64px;
+		border-radius: 9999px;
+		background: hsl(var(--brand) / 0.12);
+		color: hsl(var(--brand));
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.demo-card h2 {
+		font-size: 1.35rem;
+		margin: 0;
+	}
+
+	.demo-card p {
+		font-size: 0.875rem;
+		color: hsl(var(--muted-foreground));
+		margin: 0;
+		max-width: 340px;
+	}
+
+	.demo-badge {
+		font-size: 0.75rem;
+		font-weight: 600;
+		padding: 0.35rem 0.85rem;
+		border-radius: 9999px;
+		background: hsl(var(--muted));
+		color: hsl(var(--muted-foreground));
+	}
+
+	.booth-sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+	}
+
+	.controls-grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 1rem;
 	}
 
-	.gallery-section {
-		max-width: 1000px;
-		margin: 0 auto;
+	@media (max-width: 640px) {
+		.controls-grid {
+			grid-template-columns: 1fr;
+		}
 	}
 
-	/* Floating Action Buttons */
-	.fab-container {
+	/* Shutter Action Bar */
+	.action-bar-container {
 		position: fixed;
-		bottom: calc(2rem + var(--safe-area-inset-bottom));
+		bottom: calc(1.75rem + var(--safe-area-inset-bottom));
 		left: 50%;
 		transform: translateX(-50%);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.75rem;
-		z-index: 100;
+		gap: 0.5rem;
+		z-index: 80;
 	}
 
-	.fab-group {
-		display: flex;
-		gap: 0.75rem;
-	}
-
-	.fab {
+	.shutter-btn {
 		position: relative;
-		width: 72px;
-		height: 72px;
-		border-radius: 50%;
+		width: 68px;
+		height: 68px;
+		border-radius: 9999px;
 		border: none;
 		cursor: pointer;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		transition: all 0.3s var(--ease-out-back);
-		box-shadow: 0 8px 32px rgba(var(--accent-rgb), 0.3);
+		transition: all 0.2s var(--ease-out-expo);
+		background: transparent;
 	}
 
-	.fab:hover:not(:disabled) {
-		transform: scale(1.08);
+	.shutter-ring {
+		position: absolute;
+		inset: 0;
+		border-radius: 9999px;
+		border: 2px solid hsl(var(--foreground) / 0.25);
+		transition: all 0.2s;
 	}
 
-	.fab:active:not(:disabled) {
-		transform: scale(0.98);
+	.shutter-btn:hover .shutter-ring {
+		inset: -4px;
+		border-color: hsl(var(--brand));
 	}
 
-	.fab:disabled {
+	.shutter-core {
+		width: 56px;
+		height: 56px;
+		border-radius: 9999px;
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		box-shadow: var(--shadow-md);
+		transition: transform 0.2s var(--ease-out-back);
+	}
+
+	.shutter-btn:hover .shutter-core {
+		transform: scale(1.06);
+	}
+
+	.shutter-btn:active .shutter-core {
+		transform: scale(0.95);
+	}
+
+	.shutter-demo .shutter-core {
+		background: hsl(var(--brand));
+		color: hsl(var(--brand-foreground));
+	}
+
+	.shutter-status {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-family: var(--font-mono);
+		font-size: 0.725rem;
+		font-weight: 600;
+		color: hsl(var(--foreground));
+		background: hsl(var(--card) / 0.9);
+		backdrop-filter: blur(8px);
+		padding: 0.3rem 0.75rem;
+		border-radius: 9999px;
+		border: 1px solid hsl(var(--border));
+		box-shadow: var(--shadow-xs);
+	}
+
+	.status-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 9999px;
+		background: hsl(var(--brand));
+	}
+
+	.action-group {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.btn-download {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.65rem 1.25rem;
+		border-radius: 9999px;
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
+		font-family: var(--font-sans);
+		font-size: 0.875rem;
+		font-weight: 600;
+		border: none;
+		cursor: pointer;
+		box-shadow: var(--shadow-md);
+		transition: all 0.2s var(--ease-out-expo);
+	}
+
+	.btn-download:hover:not(:disabled) {
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-lg);
+	}
+
+	.btn-download:disabled {
 		opacity: 0.7;
 		cursor: not-allowed;
 	}
 
-	.fab-capture {
-		background: var(--gradient-accent);
-		color: white;
+	.btn-pdf {
+		background: hsl(var(--secondary));
+		color: hsl(var(--secondary-foreground));
+		border: 1px solid hsl(var(--border));
 	}
 
-	.fab-demo {
-		background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
-		color: white;
-		box-shadow: 0 8px 32px rgba(139, 92, 246, 0.4);
+	.btn-pdf:hover:not(:disabled) {
+		background: hsl(var(--accent));
+		color: hsl(var(--accent-foreground));
 	}
 
-	.fab-download {
-		background: var(--gradient-accent);
-		color: white;
-		width: 64px;
-		height: 64px;
-	}
-
-	.fab-reset {
-		background: var(--bg-secondary);
-		color: var(--text-primary);
-		border: 1px solid var(--border-color);
-		width: 56px;
-		height: 56px;
-		box-shadow: var(--shadow-lg);
-	}
-
-	.fab-reset:hover {
-		background: var(--bg-tertiary);
-	}
-
-	.fab-pulse {
-		position: absolute;
-		inset: -6px;
-		border-radius: 50%;
-		border: 3px solid currentColor;
-		opacity: 0.3;
-		animation: pulse-ring 2s ease-out infinite;
-	}
-
-	.fab-inner {
+	.btn-reset {
+		width: 40px;
+		height: 40px;
+		border-radius: 9999px;
+		background: hsl(var(--card));
+		color: hsl(var(--foreground));
+		border: 1px solid hsl(var(--border));
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		cursor: pointer;
+		box-shadow: var(--shadow-sm);
+		transition: all 0.2s;
 	}
 
-	.fab-label {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
+	.btn-reset:hover {
+		background: hsl(var(--accent));
+	}
+
+	.capture-actions {
+		display: flex;
+		align-items: center;
+		gap: 1.25rem;
+		justify-content: center;
+	}
+
+	.btn-back-capture {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.5rem 1rem;
+		border-radius: 9999px;
+		background: hsl(var(--card) / 0.95);
+		color: hsl(var(--foreground));
+		border: 1px solid hsl(var(--border));
+		font-family: var(--font-sans);
+		font-size: 0.8rem;
 		font-weight: 600;
-		color: var(--text-secondary);
-		background: var(--glass-bg);
-		backdrop-filter: blur(10px);
-		padding: 0.375rem 0.75rem;
-		border-radius: 999px;
-		border: 1px solid var(--glass-border);
+		cursor: pointer;
+		box-shadow: var(--shadow-sm);
+		backdrop-filter: blur(8px);
+		transition: all 0.2s;
 	}
 
-	.fab-label-complete {
-		color: var(--accent);
-		background: rgba(var(--accent-rgb), 0.1);
-		border-color: rgba(var(--accent-rgb), 0.2);
+	.btn-back-capture:hover:not(:disabled) {
+		background: hsl(var(--accent));
 	}
 
-	.fab-spinner {
-		width: 24px;
-		height: 24px;
-		border: 3px solid rgba(255, 255, 255, 0.3);
-		border-top-color: white;
+	.session-badge {
+		font-size: 0.725rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: hsl(var(--brand));
+		background: hsl(var(--brand) / 0.1);
+		padding: 0.25rem 0.75rem;
+		border-radius: 9999px;
+		margin-bottom: 0.25rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		border: 1px solid hsl(var(--brand) / 0.25);
+		box-shadow: var(--shadow-xs);
+	}
+
+	.badge-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 9999px;
+		background: hsl(var(--brand));
+		animation: pulse 1.5s infinite ease-in-out;
+	}
+
+	.btn-next {
+		background: hsl(var(--brand));
+		color: hsl(var(--brand-foreground));
+	}
+
+	.btn-next:hover:not(:disabled) {
+		opacity: 0.9;
+	}
+
+	.btn-pdf-primary {
+		background: hsl(var(--brand));
+		color: hsl(var(--brand-foreground));
+		box-shadow: 0 0 12px hsl(var(--brand) / 0.4);
+	}
+
+	.btn-pdf-primary:hover:not(:disabled) {
+		opacity: 0.9;
+		box-shadow: 0 0 16px hsl(var(--brand) / 0.6);
+	}
+
+	.pdf-hint {
+		font-size: 0.725rem;
+		font-weight: 500;
+		color: hsl(var(--muted-foreground));
+		background: hsl(var(--card) / 0.95);
+		border: 1px solid hsl(var(--border) / 0.8);
+		padding: 0.35rem 0.75rem;
+		border-radius: 9999px;
+		box-shadow: var(--shadow-sm);
+		backdrop-filter: blur(8px);
+		text-align: center;
+		animation: pulse 2s infinite ease-in-out;
+	}
+
+	@keyframes pulse {
+		0%, 100% { opacity: 0.9; }
+		50% { opacity: 0.65; }
+	}
+
+	.btn-spinner {
+		width: 16px;
+		height: 16px;
+		border: 2px solid hsl(var(--primary-foreground) / 0.3);
+		border-top-color: hsl(var(--primary-foreground));
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}
 
 	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
+		to { transform: rotate(360deg); }
 	}
 
 	/* Footer */
 	.footer {
-		padding: 2rem 1rem;
-		padding-bottom: calc(6rem + var(--safe-area-inset-bottom));
-		text-align: center;
-		position: relative;
-		z-index: 1;
+		border-top: 1px solid hsl(var(--border));
+		padding: 1.25rem;
+		background: hsl(var(--card) / 0.5);
 	}
 
-	.footer-content {
+	.footer-container {
+		max-width: 1280px;
+		margin: 0 auto;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		gap: 0.75rem;
+		justify-content: space-between;
+		font-size: 0.8rem;
+		color: hsl(var(--muted-foreground));
 	}
 
-	.footer-made {
-		font-size: 0.875rem;
-		color: var(--text-secondary);
-	}
-
-	.footer-made a {
-		color: var(--text-primary);
+	.footer-container a {
+		color: hsl(var(--foreground));
 		text-decoration: none;
 		font-weight: 600;
-		transition: color 0.2s;
 	}
 
-	.footer-made a:hover {
-		color: var(--accent);
-	}
-
-	.heart {
-		display: inline-block;
-		animation: heartbeat 1.5s ease-in-out infinite;
-	}
-
-	@keyframes heartbeat {
-		0%,
-		100% {
-			transform: scale(1);
-		}
-		50% {
-			transform: scale(1.15);
-		}
-	}
-
-	.footer-links {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		font-size: 0.8rem;
-	}
-
-	.footer-dot {
-		color: var(--text-muted);
-	}
-
-	.footer-tech {
-		color: var(--text-muted);
-		text-decoration: none;
-		font-weight: 500;
-		transition: color 0.2s;
-	}
-
-	.footer-tech:hover {
-		color: var(--accent);
+	.footer-container a:hover {
+		text-decoration: underline;
 	}
 
 	.footer-github {
 		display: flex;
 		align-items: center;
-		gap: 0.375rem;
-		color: var(--text-muted);
-		text-decoration: none;
-		font-weight: 500;
-		transition: color 0.2s;
+		gap: 0.35rem;
 	}
 
-	.footer-github:hover {
-		color: var(--text-primary);
-	}
-
-	/* Responsive */
-	@media (max-width: 768px) {
-		.header-content {
+	@media (max-width: 640px) {
+		.header-container {
 			flex-direction: column;
 			gap: 0.75rem;
 		}
 
-		.control-row {
-			grid-template-columns: 1fr;
-		}
-
-		.fab {
-			width: 64px;
-			height: 64px;
-		}
-
-		.fab-download {
-			width: 56px;
-			height: 56px;
-		}
-
-		.fab-reset {
-			width: 48px;
-			height: 48px;
-		}
-
-		.fab-container {
-			bottom: calc(1.5rem + var(--safe-area-inset-bottom));
-		}
-
-		.tab span {
-			display: none;
-		}
-
-		.tab {
-			padding: 0.625rem;
-		}
-
-		.tagline {
-			display: none;
-		}
-
-		.demo-placeholder {
-			min-height: 300px;
-			padding: 2rem 1rem;
-		}
-
-		.ambient-orb-1,
-		.ambient-orb-2 {
-			display: none;
-		}
-	}
-
-	@media (max-width: 480px) {
-		.main {
-			padding: 1rem 0.75rem;
-			padding-bottom: calc(9rem + var(--safe-area-inset-bottom));
-		}
-
-		.title {
-			font-size: 1.125rem;
+		.footer-container {
+			flex-direction: column;
+			gap: 0.5rem;
+			text-align: center;
 		}
 	}
 </style>

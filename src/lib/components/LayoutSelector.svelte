@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { photoStore } from '$lib/stores/photos.svelte';
-	import { LayoutGrid, LayoutList, Check } from 'lucide-svelte';
+	import { LayoutList, Check } from 'lucide-svelte';
 
-	type Layout = 'strip-2x2' | 'strip-4x1';
+	type Layout = 'strip-3x1' | 'strip-4x1';
 
 	let selected = $derived(photoStore.currentLayout);
 
@@ -18,18 +18,18 @@
 	<div class="layout-options">
 		<button
 			class="layout-option"
-			class:selected={selected === 'strip-2x2'}
-			onclick={() => selectLayout('strip-2x2')}
+			class:selected={selected === 'strip-3x1'}
+			onclick={() => selectLayout('strip-3x1')}
 			type="button"
 		>
 			<span class="layout-icon">
-				<LayoutGrid size={20} strokeWidth={2} />
+				<LayoutList size={20} strokeWidth={2} />
 			</span>
 			<div class="layout-info">
-				<span class="layout-name">2×2 Grid</span>
-				<span class="layout-desc">Square layout</span>
+				<span class="layout-name">3×1 Strip</span>
+				<span class="layout-desc">600×1800 px</span>
 			</div>
-			{#if selected === 'strip-2x2'}
+			{#if selected === 'strip-3x1'}
 				<span class="check-icon">
 					<Check size={16} strokeWidth={3} />
 				</span>
@@ -46,7 +46,7 @@
 			</span>
 			<div class="layout-info">
 				<span class="layout-name">4×1 Strip</span>
-				<span class="layout-desc">Horizontal</span>
+				<span class="layout-desc">600×1800 px</span>
 			</div>
 			{#if selected === 'strip-4x1'}
 				<span class="check-icon">
@@ -99,6 +99,9 @@
 		transition: all 0.2s var(--ease-out-expo);
 		color: var(--text-primary);
 		position: relative;
+		width: 100%;
+		border-style: solid;
+		text-align: left;
 	}
 
 	.layout-option:hover {

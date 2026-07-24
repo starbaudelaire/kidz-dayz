@@ -4,10 +4,11 @@
 
 	interface Props {
 		count?: number;
+		max?: number;
 		exposeCapture?: (fn: () => Promise<string | null>) => void;
 	}
 
-	let { count = 0, exposeCapture }: Props = $props();
+	let { count = 0, max = 4, exposeCapture }: Props = $props();
 
 	let videoElement = $state<HTMLVideoElement | undefined>();
 	let error = $state<string | null>(null);
@@ -37,7 +38,7 @@
 			}
 			error = null;
 		} catch (e) {
-			error = 'Could not access camera. Please grant permission.';
+			error = 'Could not access camera. Please grant permission in browser settings.';
 			console.error('Camera error:', e);
 		} finally {
 			isLoading = false;
@@ -49,6 +50,17 @@
 		await startCamera();
 	}
 
+	let resizeTimeout: ReturnType<typeof setTimeout> | undefined;
+	function handleResize() {
+		if (typeof window === 'undefined') return;
+		clearTimeout(resizeTimeout);
+		resizeTimeout = setTimeout(async () => {
+			if (stream && !isLoading) {
+				await startCamera();
+			}
+		}, 500);
+	}
+
 	onMount(() => {
 		startCamera();
 		if (exposeCapture) {
@@ -57,6 +69,7 @@
 	});
 
 	onDestroy(() => {
+		clearTimeout(resizeTimeout);
 		if (stream) {
 			stream.getTracks().forEach((track) => track.stop());
 		}
@@ -72,7 +85,6 @@
 
 		if (!ctx) return null;
 
-		// Mirror if using front camera
 		if (facingMode === 'user') {
 			ctx.translate(canvas.width, 0);
 			ctx.scale(-1, 1);
@@ -84,25 +96,29 @@
 	}
 </script>
 
+<svelte:window onresize={handleResize} />
+
 <div class="camera-container">
 	{#if error}
-		<div class="error">
-			<div class="error-icon">
-				<AlertCircle size={48} strokeWidth={1.5} />
+		<div class="camera-error-card">
+			<div class="error-icon-box">
+				<AlertCircle size={32} />
 			</div>
-			<h3>Camera Access Required</h3>
-			<p>{error}</p>
-			<button onclick={startCamera} class="retry-btn" type="button">
-				<RotateCw size={18} />
-				<span>Try Again</span>
+			<div class="error-text">
+				<h3>Camera Access Required</h3>
+				<p>{error}</p>
+			</div>
+			<button onclick={startCamera} class="btn-retry" type="button">
+				<RotateCw size={15} />
+				<span>Retry Access</span>
 			</button>
 		</div>
 	{:else}
-		<div class="video-wrapper">
+		<div class="viewport-box">
 			{#if isLoading}
-				<div class="loading-state">
+				<div class="viewport-loading">
 					<div class="loading-spinner"></div>
-					<span>Accessing camera...</span>
+					<span>Initializing Studio Camera...</span>
 				</div>
 			{/if}
 
@@ -115,20 +131,21 @@
 				class:loaded={!isLoading}
 			></video>
 
-			<!-- Camera frame overlay -->
-			<div class="frame-overlay">
-				<div class="frame-corner top-left"></div>
-				<div class="frame-corner top-right"></div>
-				<div class="frame-corner bottom-left"></div>
-				<div class="frame-corner bottom-right"></div>
+			<!-- Studio Corner Guides -->
+			<div class="corner-guides">
+				<div class="corner top-left"></div>
+				<div class="corner top-right"></div>
+				<div class="corner bottom-left"></div>
+				<div class="corner bottom-right"></div>
 			</div>
 
-			<div class="camera-ui">
-				<div class="progress-indicator">
-					{#each Array(4) as _dot, i (i)}
-						<div class="progress-dot" class:active={i < count} class:current={i === count}>
+			<!-- Studio Progress Steps -->
+			<div class="viewport-overlay-bottom">
+				<div class="progress-steps">
+					{#each Array(max) as _dot, i (i)}
+						<div class="step-dot" class:completed={i < count} class:active={i === count}>
 							{#if i < count}
-								<CameraIcon size={10} strokeWidth={3} />
+								<CameraIcon size={11} />
 							{:else}
 								<span>{i + 1}</span>
 							{/if}
@@ -139,12 +156,12 @@
 
 			<button
 				onclick={switchCamera}
-				class="switch-camera"
+				class="btn-switch-cam"
 				title="Switch camera"
 				type="button"
 				aria-label="Switch camera"
 			>
-				<RotateCw size={20} strokeWidth={2} />
+				<RotateCw size={16} />
 			</button>
 		</div>
 	{/if}
@@ -152,48 +169,46 @@
 
 <style>
 	.camera-container {
+		width: 100%;
+	}
+
+	.viewport-box {
 		position: relative;
 		width: 100%;
-		max-width: 800px;
-		margin: 0 auto;
-	}
-
-	.video-wrapper {
-		position: relative;
-		border-radius: 1.5rem;
-		overflow: hidden;
-		background: var(--bg-tertiary);
 		aspect-ratio: 4/3;
-		box-shadow: var(--shadow-lg);
+		border-radius: calc(var(--radius) * 1.5);
+		overflow: hidden;
+		background: hsl(var(--card));
+		border: 1px solid hsl(var(--border));
+		box-shadow: var(--shadow-sm);
 	}
 
-	.loading-state {
+	.viewport-loading {
 		position: absolute;
 		inset: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 1rem;
-		background: var(--bg-secondary);
-		color: var(--text-secondary);
-		font-size: 0.875rem;
+		gap: 0.75rem;
+		background: hsl(var(--card));
+		color: hsl(var(--muted-foreground));
+		font-size: 0.85rem;
+		font-weight: 500;
 		z-index: 5;
 	}
 
 	.loading-spinner {
-		width: 40px;
-		height: 40px;
-		border: 3px solid var(--border-color);
-		border-top-color: var(--accent);
+		width: 32px;
+		height: 32px;
+		border: 2px solid hsl(var(--border));
+		border-top-color: hsl(var(--primary));
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}
 
 	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
+		to { transform: rotate(360deg); }
 	}
 
 	video {
@@ -212,56 +227,56 @@
 		opacity: 1;
 	}
 
-	/* Frame overlay with corner accents */
-	.frame-overlay {
+	/* Corner Overlay Guides */
+	.corner-guides {
 		position: absolute;
-		inset: 1.5rem;
+		inset: 1.25rem;
 		pointer-events: none;
 		z-index: 2;
 	}
 
-	.frame-corner {
+	.corner {
 		position: absolute;
-		width: 24px;
-		height: 24px;
-		border-color: rgba(255, 255, 255, 0.6);
+		width: 20px;
+		height: 20px;
+		border-color: rgba(255, 255, 255, 0.4);
 		border-style: solid;
 		border-width: 0;
 	}
 
-	.frame-corner.top-left {
+	.corner.top-left {
 		top: 0;
 		left: 0;
-		border-top-width: 3px;
-		border-left-width: 3px;
-		border-top-left-radius: 8px;
+		border-top-width: 2px;
+		border-left-width: 2px;
+		border-top-left-radius: 4px;
 	}
 
-	.frame-corner.top-right {
+	.corner.top-right {
 		top: 0;
 		right: 0;
-		border-top-width: 3px;
-		border-right-width: 3px;
-		border-top-right-radius: 8px;
+		border-top-width: 2px;
+		border-right-width: 2px;
+		border-top-right-radius: 4px;
 	}
 
-	.frame-corner.bottom-left {
+	.corner.bottom-left {
 		bottom: 0;
 		left: 0;
-		border-bottom-width: 3px;
-		border-left-width: 3px;
-		border-bottom-left-radius: 8px;
+		border-bottom-width: 2px;
+		border-left-width: 2px;
+		border-bottom-left-radius: 4px;
 	}
 
-	.frame-corner.bottom-right {
+	.corner.bottom-right {
 		bottom: 0;
 		right: 0;
-		border-bottom-width: 3px;
-		border-right-width: 3px;
-		border-bottom-right-radius: 8px;
+		border-bottom-width: 2px;
+		border-right-width: 2px;
+		border-bottom-right-radius: 4px;
 	}
 
-	.camera-ui {
+	.viewport-overlay-bottom {
 		position: absolute;
 		bottom: 1rem;
 		left: 0;
@@ -271,192 +286,121 @@
 		z-index: 3;
 	}
 
-	.progress-indicator {
+	/* Steps Pills */
+	.progress-steps {
 		display: flex;
-		gap: 0.5rem;
-		padding: 0.5rem 0.75rem;
-		background: rgba(0, 0, 0, 0.6);
-		border-radius: 999px;
+		gap: 0.375rem;
+		padding: 0.35rem 0.625rem;
+		background: rgba(0, 0, 0, 0.65);
+		border-radius: 9999px;
 		backdrop-filter: blur(12px);
+		border: 1px solid rgba(255, 255, 255, 0.15);
 	}
 
-	.progress-dot {
-		width: 28px;
-		height: 28px;
-		border-radius: 50%;
+	.step-dot {
+		width: 24px;
+		height: 24px;
+		border-radius: 9999px;
 		background: rgba(255, 255, 255, 0.2);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		font-size: 0.7rem;
 		font-weight: 700;
-		color: rgba(255, 255, 255, 0.5);
+		color: rgba(255, 255, 255, 0.6);
 		font-family: var(--font-mono);
-		transition: all 0.3s var(--ease-out-back);
+		transition: all 0.2s ease;
 	}
 
-	.progress-dot.active {
-		background: var(--accent);
+	.step-dot.completed {
+		background: #22c55e;
 		color: white;
+	}
+
+	.step-dot.active {
+		background: white;
+		color: black;
 		transform: scale(1.1);
 	}
 
-	.progress-dot.current {
-		background: rgba(255, 255, 255, 0.3);
-		color: white;
-		animation: pulse 1.5s ease-in-out infinite;
-		box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4);
-	}
-
-	@keyframes pulse {
-		0%,
-		100% {
-			box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4);
-		}
-		50% {
-			box-shadow: 0 0 0 8px rgba(255, 255, 255, 0);
-		}
-	}
-
-	.switch-camera {
+	.btn-switch-cam {
 		position: absolute;
 		top: 1rem;
 		right: 1rem;
-		width: 44px;
-		height: 44px;
-		border-radius: 50%;
-		background: rgba(0, 0, 0, 0.4);
-		border: 1px solid rgba(255, 255, 255, 0.15);
+		width: 36px;
+		height: 36px;
+		border-radius: 9999px;
+		background: rgba(0, 0, 0, 0.5);
+		border: 1px solid rgba(255, 255, 255, 0.2);
+		color: white;
 		cursor: pointer;
-		backdrop-filter: blur(12px);
-		transition: all 0.2s var(--ease-out-expo);
+		backdrop-filter: blur(8px);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: #fff;
+		transition: all 0.2s;
 		z-index: 4;
 	}
 
-	.switch-camera:hover {
-		background: rgba(0, 0, 0, 0.6);
-		transform: scale(1.1) rotate(180deg);
+	.btn-switch-cam:hover {
+		background: rgba(0, 0, 0, 0.75);
+		transform: scale(1.08);
 	}
 
-	.switch-camera:active {
-		transform: scale(0.95);
-	}
-
-	/* Error state */
-	.error {
+	/* Error Card */
+	.camera-error-card {
+		aspect-ratio: 4/3;
+		border-radius: calc(var(--radius) * 1.5);
+		background: hsl(var(--card));
+		border: 1px border-dashed hsl(var(--destructive) / 0.4);
+		padding: 2rem;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 1rem;
-		padding: 3rem 2rem;
 		text-align: center;
-		background: var(--bg-secondary);
-		border-radius: 1.5rem;
-		border: 2px dashed var(--border-color);
-		min-height: 400px;
+		gap: 1rem;
 	}
 
-	.error-icon {
+	.error-icon-box {
+		width: 56px;
+		height: 56px;
+		border-radius: 9999px;
+		background: hsl(var(--destructive) / 0.1);
+		color: hsl(var(--destructive));
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 80px;
-		height: 80px;
-		background: rgba(239, 68, 68, 0.1);
-		border-radius: 50%;
-		color: #ef4444;
 	}
 
-	.error h3 {
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-		font-weight: 600;
-		color: var(--text-primary);
+	.error-text h3 {
+		font-size: 1.1rem;
+		margin: 0 0 0.25rem 0;
+	}
+
+	.error-text p {
+		font-size: 0.85rem;
+		color: hsl(var(--muted-foreground));
 		margin: 0;
+		max-width: 300px;
 	}
 
-	.error p {
-		color: var(--text-secondary);
-		font-size: 0.9rem;
-		margin: 0;
-		max-width: 280px;
-	}
-
-	.retry-btn {
+	.btn-retry {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.75rem 1.5rem;
-		background: var(--accent);
-		color: white;
+		padding: 0.5rem 1rem;
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
 		border: none;
-		border-radius: 12px;
-		cursor: pointer;
-		font-family: var(--font-body);
+		border-radius: var(--radius);
+		font-size: 0.85rem;
 		font-weight: 600;
-		font-size: 0.9rem;
-		transition: all 0.2s var(--ease-out-expo);
-		margin-top: 0.5rem;
+		cursor: pointer;
+		transition: all 0.2s;
 	}
 
-	.retry-btn:hover {
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
-	}
-
-	.retry-btn:active {
-		transform: translateY(0);
-	}
-
-	@media (max-width: 640px) {
-		.video-wrapper {
-			border-radius: 1rem;
-		}
-
-		.frame-overlay {
-			inset: 1rem;
-		}
-
-		.frame-corner {
-			width: 16px;
-			height: 16px;
-			border-width: 0;
-		}
-
-		.frame-corner.top-left {
-			border-top-width: 2px;
-			border-left-width: 2px;
-		}
-
-		.frame-corner.top-right {
-			border-top-width: 2px;
-			border-right-width: 2px;
-		}
-
-		.frame-corner.bottom-left {
-			border-bottom-width: 2px;
-			border-left-width: 2px;
-		}
-
-		.frame-corner.bottom-right {
-			border-bottom-width: 2px;
-			border-right-width: 2px;
-		}
-
-		.progress-dot {
-			width: 24px;
-			height: 24px;
-			font-size: 0.6rem;
-		}
-
-		.switch-camera {
-			width: 40px;
-			height: 40px;
-		}
+	.btn-retry:hover {
+		opacity: 0.9;
 	}
 </style>

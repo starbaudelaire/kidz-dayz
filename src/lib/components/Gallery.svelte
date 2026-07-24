@@ -14,7 +14,8 @@
 				strip.photos,
 				strip.layout,
 				strip.frame,
-				strip.background
+				strip.background,
+				strip.customTemplate
 			);
 			downloadImage(stripDataUrl, `photobooth-${strip.id}.png`);
 		} finally {
@@ -34,25 +35,26 @@
 	}
 </script>
 
-<div class="gallery">
-	<div class="gallery-header">
+<div class="shadcn-card">
+	<div class="card-header">
 		<div class="header-info">
 			<div class="header-icon">
-				<Layers size={20} strokeWidth={2} />
+				<Layers size={18} />
 			</div>
 			<div class="header-text">
-				<h2>Your Gallery</h2>
-				<span class="strip-count">{strips.length} {strips.length === 1 ? 'strip' : 'strips'}</span>
+				<h2>Saved Gallery</h2>
+				<span class="count-pill">{strips.length} {strips.length === 1 ? 'strip' : 'strips'}</span>
 			</div>
 		</div>
+
 		{#if strips.length > 0}
 			<button
-				class="download-all-btn"
+				class="btn-download-all"
 				onclick={downloadAll}
 				disabled={downloading !== null}
 				type="button"
 			>
-				<ArrowDownToLine size={16} strokeWidth={2} />
+				<ArrowDownToLine size={15} />
 				<span>Download All</span>
 			</button>
 		{/if}
@@ -60,74 +62,62 @@
 
 	{#if strips.length === 0}
 		<div class="empty-gallery">
-			<div class="empty-illustration">
-				<div class="empty-stack">
-					<div class="empty-card card-1"></div>
-					<div class="empty-card card-2"></div>
-					<div class="empty-card card-3">
-						<ImageIcon size={32} strokeWidth={1.5} />
-					</div>
-				</div>
+			<div class="empty-icon-circle">
+				<ImageIcon size={28} />
 			</div>
-			<div class="empty-content">
-				<h3>No photo strips yet</h3>
-				<p>Capture some photos to create your first strip!</p>
-			</div>
+			<h3>No photo strips in gallery</h3>
+			<p>Take some photos in the booth to create your first strip!</p>
 		</div>
 	{:else}
 		<div class="gallery-grid">
 			{#each strips as strip, index (strip.id)}
 				<div
-					class="gallery-item"
+					class="gallery-card"
 					class:downloading={downloading === strip.id}
-					style="animation-delay: {index * 0.05}s"
 				>
-					<div class="gallery-item-image">
-						<div class="image-stack">
+					<div class="card-thumb">
+						<div class="stack-preview">
 							{#each strip.photos.slice(0, 3) as photo, i (photo.id)}
 								<img
 									src={photo.dataUrl}
 									alt=""
-									class="stack-image"
-									style="--stack-index: {i}; --total: {Math.min(strip.photos.length, 3)}"
+									class="stack-img"
 								/>
 							{/each}
 						</div>
-						{#if strip.photos.length > 1}
-							<div class="photos-badge">
-								<ImageIcon size={12} strokeWidth={2.5} />
-								<span>{strip.photos.length}</span>
-							</div>
-						{/if}
-						<div class="gallery-item-overlay">
+						<div class="badge-count">
+							<ImageIcon size={11} />
+							<span>{strip.photos.length}</span>
+						</div>
+						<div class="card-overlay">
 							<button
-								class="action-btn action-download"
+								class="action-btn download"
 								onclick={() => downloadStrip(strip)}
 								disabled={downloading !== null}
-								title="Download"
+								title="Download strip"
 								type="button"
-								aria-label="Download photo strip"
+								aria-label="Download strip"
 							>
 								{#if downloading === strip.id}
 									<span class="spinner"></span>
 								{:else}
-									<Download size={18} strokeWidth={2.5} />
+									<Download size={15} />
 								{/if}
 							</button>
 							<button
-								class="action-btn action-delete"
+								class="action-btn delete"
 								onclick={() => deleteStrip(strip.id)}
-								title="Delete"
+								title="Delete strip"
 								type="button"
-								aria-label="Delete photo strip"
+								aria-label="Delete strip"
 							>
-								<Trash2 size={18} strokeWidth={2.5} />
+								<Trash2 size={15} />
 							</button>
 						</div>
 					</div>
-					<div class="gallery-item-info">
-						<span class="layout-badge">{strip.layout === 'strip-2x2' ? '2×2' : '4×1'}</span>
-						<span class="date-label">Just now</span>
+					<div class="card-footer">
+						<span class="layout-tag">{strip.layout === 'strip-3x1' ? '3×1' : '4×1'}</span>
+						<span class="date-tag">Just now</span>
 					</div>
 				</div>
 			{/each}
@@ -136,85 +126,73 @@
 </div>
 
 <style>
-	.gallery {
-		background: var(--bg-secondary);
-		border-radius: 1.5rem;
-		border: 1px solid var(--border-color);
+	.shadcn-card {
+		background: hsl(var(--card));
+		border: 1px solid hsl(var(--border));
+		border-radius: var(--radius);
 		overflow: hidden;
-		box-shadow: var(--shadow-md);
+		box-shadow: var(--shadow-xs);
 	}
 
-	.gallery-header {
+	.card-header {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 1.25rem 1.5rem;
-		border-bottom: 1px solid var(--border-color);
-		background: var(--bg-tertiary);
+		padding: 1rem 1.25rem;
+		border-bottom: 1px solid hsl(var(--border));
+		background: hsl(var(--muted) / 0.4);
 	}
 
 	.header-info {
 		display: flex;
 		align-items: center;
-		gap: 0.875rem;
+		gap: 0.75rem;
 	}
 
 	.header-icon {
+		width: 36px;
+		height: 36px;
+		border-radius: var(--radius);
+		background: hsl(var(--muted));
+		color: hsl(var(--foreground));
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 40px;
-		height: 40px;
-		background: var(--bg-secondary);
-		border-radius: 12px;
-		color: var(--accent);
 	}
 
-	.header-text {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.gallery-header h2 {
-		font-family: var(--font-display);
-		font-size: 1.125rem;
-		font-weight: 600;
+	.header-text h2 {
+		font-size: 1rem;
+		font-weight: 700;
 		margin: 0;
-		color: var(--text-primary);
 	}
 
-	.strip-count {
-		font-size: 0.75rem;
-		color: var(--text-muted);
+	.count-pill {
+		font-size: 0.725rem;
+		color: hsl(var(--muted-foreground));
 	}
 
-	.download-all-btn {
+	.btn-download-all {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		padding: 0.625rem 1rem;
-		background: var(--accent);
-		color: white;
+		gap: 0.4rem;
+		padding: 0.5rem 0.875rem;
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
 		border: none;
-		border-radius: 10px;
-		font-family: var(--font-body);
-		font-size: 0.875rem;
+		border-radius: var(--radius);
+		font-family: var(--font-sans);
+		font-size: 0.8rem;
 		font-weight: 600;
 		cursor: pointer;
-		transition: all 0.2s var(--ease-out-expo);
+		transition: all 0.15s;
 	}
 
-	.download-all-btn:hover:not(:disabled) {
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.3);
+	.btn-download-all:hover:not(:disabled) {
+		opacity: 0.9;
 	}
 
-	.download-all-btn:active:not(:disabled) {
-		transform: translateY(0);
-	}
-
-	.download-all-btn:disabled {
-		opacity: 0.6;
+	.btn-download-all:disabled {
+		opacity: 0.5;
 		cursor: not-allowed;
 	}
 
@@ -228,166 +206,95 @@
 		text-align: center;
 	}
 
-	.empty-illustration {
-		margin-bottom: 1.5rem;
-	}
-
-	.empty-stack {
-		position: relative;
-		width: 120px;
-		height: 100px;
-	}
-
-	.empty-card {
-		position: absolute;
-		width: 80px;
-		height: 60px;
-		border-radius: 8px;
-		background: var(--bg-tertiary);
-		border: 2px dashed var(--border-color);
-	}
-
-	.empty-card.card-1 {
-		top: 0;
-		left: 0;
-		transform: rotate(-8deg);
-		opacity: 0.4;
-	}
-
-	.empty-card.card-2 {
-		top: 10px;
-		left: 15px;
-		transform: rotate(-3deg);
-		opacity: 0.6;
-	}
-
-	.empty-card.card-3 {
-		top: 20px;
-		left: 30px;
-		transform: rotate(2deg);
+	.empty-icon-circle {
+		width: 52px;
+		height: 52px;
+		border-radius: 9999px;
+		background: hsl(var(--muted));
+		color: hsl(var(--muted-foreground));
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: var(--text-muted);
+		margin-bottom: 1rem;
 	}
 
-	.empty-content h3 {
-		font-family: var(--font-display);
-		font-size: 1.25rem;
-		font-weight: 600;
-		color: var(--text-primary);
-		margin: 0 0 0.5rem 0;
+	.empty-gallery h3 {
+		font-size: 1rem;
+		font-weight: 700;
+		margin: 0 0 0.25rem 0;
 	}
 
-	.empty-content p {
-		font-size: 0.9rem;
-		color: var(--text-muted);
+	.empty-gallery p {
+		font-size: 0.85rem;
+		color: hsl(var(--muted-foreground));
 		margin: 0;
 	}
 
-	/* Gallery grid */
+	/* Gallery Grid */
 	.gallery-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		gap: 1.25rem;
-		padding: 1.5rem;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: 1rem;
+		padding: 1.25rem;
 	}
 
-	.gallery-item {
-		background: var(--bg-primary);
-		border-radius: 1rem;
+	.gallery-card {
+		background: hsl(var(--background));
+		border-radius: var(--radius);
 		overflow: hidden;
-		box-shadow: var(--shadow-sm);
-		transition: all 0.3s var(--ease-out-expo);
-		border: 1px solid var(--border-color);
-		animation: fadeSlideIn 0.4s var(--ease-out-expo) both;
+		border: 1px solid hsl(var(--border));
+		transition: all 0.15s ease;
 	}
 
-	@keyframes fadeSlideIn {
-		from {
-			opacity: 0;
-			transform: translateY(20px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
-		}
+	.gallery-card:hover {
+		box-shadow: var(--shadow-md);
+		border-color: hsl(var(--ring) / 0.5);
 	}
 
-	.gallery-item:hover {
-		transform: translateY(-4px);
-		box-shadow: var(--shadow-lg);
-	}
-
-	.gallery-item.downloading {
-		opacity: 0.7;
+	.gallery-card.downloading {
+		opacity: 0.6;
 		pointer-events: none;
 	}
 
-	.gallery-item-image {
+	.card-thumb {
 		position: relative;
 		aspect-ratio: 4/3;
 		overflow: hidden;
-		background: var(--bg-tertiary);
+		background: hsl(var(--muted));
 	}
 
-	.image-stack {
+	.stack-preview {
 		position: relative;
 		width: 100%;
 		height: 100%;
 	}
 
-	.stack-image {
+	.stack-img {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		transition: all 0.3s var(--ease-out-expo);
 	}
 
-	.stack-image:nth-child(1) {
-		z-index: 3;
-	}
-
-	.stack-image:nth-child(2) {
-		z-index: 2;
-		opacity: 0;
-	}
-
-	.stack-image:nth-child(3) {
-		z-index: 1;
-		opacity: 0;
-	}
-
-	.gallery-item:hover .stack-image:nth-child(1) {
-		transform: translateX(-10%) rotate(-3deg);
-	}
-
-	.gallery-item:hover .stack-image:nth-child(2) {
-		opacity: 0.8;
-		transform: translateX(5%) rotate(2deg);
-	}
-
-	.photos-badge {
+	.badge-count {
 		position: absolute;
-		top: 0.625rem;
-		left: 0.625rem;
+		top: 0.5rem;
+		left: 0.5rem;
 		display: flex;
 		align-items: center;
-		gap: 0.25rem;
-		background: rgba(0, 0, 0, 0.6);
+		gap: 0.2rem;
+		background: rgba(0, 0, 0, 0.75);
 		color: white;
-		padding: 0.375rem 0.625rem;
-		border-radius: 999px;
+		padding: 0.2rem 0.5rem;
+		border-radius: 9999px;
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: 0.675rem;
 		font-weight: 700;
-		backdrop-filter: blur(8px);
 		z-index: 5;
 	}
 
-	.gallery-item-overlay {
+	.card-overlay {
 		position: absolute;
 		inset: 0;
 		background: rgba(0, 0, 0, 0.5);
@@ -395,103 +302,75 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.625rem;
+		gap: 0.5rem;
 		opacity: 0;
-		transition: opacity 0.2s var(--ease-out-expo);
+		transition: opacity 0.15s ease;
 		z-index: 10;
 	}
 
-	.gallery-item:hover .gallery-item-overlay {
+	.gallery-card:hover .card-overlay {
 		opacity: 1;
 	}
 
 	.action-btn {
-		width: 44px;
-		height: 44px;
-		border-radius: 50%;
+		width: 38px;
+		height: 38px;
+		border-radius: 9999px;
 		border: none;
 		cursor: pointer;
-		backdrop-filter: blur(8px);
-		transition: all 0.2s var(--ease-out-back);
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		transition: transform 0.15s ease;
 	}
 
-	.action-download {
-		background: white;
-		color: var(--accent);
+	.action-btn.download {
+		background: hsl(var(--primary));
+		color: hsl(var(--primary-foreground));
 	}
 
-	.action-download:hover {
-		transform: scale(1.1);
-		box-shadow: 0 4px 16px rgba(255, 255, 255, 0.3);
+	.action-btn.delete {
+		background: hsl(var(--destructive));
+		color: hsl(var(--destructive-foreground));
 	}
 
-	.action-delete {
-		background: rgba(255, 255, 255, 0.15);
-		color: white;
-	}
-
-	.action-delete:hover {
-		background: #ef4444;
+	.action-btn:hover {
 		transform: scale(1.1);
 	}
 
-	.gallery-item-info {
+	.card-footer {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 0.75rem 1rem;
-		background: var(--bg-secondary);
+		padding: 0.625rem 0.875rem;
+		background: hsl(var(--card));
 	}
 
-	.layout-badge {
+	.layout-tag {
 		font-family: var(--font-mono);
-		font-size: 0.7rem;
+		font-size: 0.675rem;
 		font-weight: 700;
-		color: var(--accent);
-		padding: 0.25rem 0.5rem;
-		background: rgba(var(--accent-rgb), 0.1);
-		border-radius: 6px;
+		color: hsl(var(--brand));
+		padding: 0.15rem 0.45rem;
+		background: hsl(var(--brand) / 0.1);
+		border-radius: 4px;
 	}
 
-	.date-label {
-		font-size: 0.75rem;
-		color: var(--text-muted);
+	.date-tag {
+		font-size: 0.725rem;
+		color: hsl(var(--muted-foreground));
 	}
 
 	.spinner {
-		width: 18px;
-		height: 18px;
-		border: 2px solid rgba(var(--accent-rgb), 0.3);
-		border-top-color: var(--accent);
+		width: 14px;
+		height: 14px;
+		border: 2px solid hsl(var(--primary-foreground) / 0.3);
+		border-top-color: hsl(var(--primary-foreground));
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}
 
 	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	@media (max-width: 640px) {
-		.gallery-header {
-			flex-direction: column;
-			gap: 1rem;
-			align-items: flex-start;
-		}
-
-		.download-all-btn {
-			width: 100%;
-			justify-content: center;
-		}
-
-		.gallery-grid {
-			grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-			gap: 1rem;
-			padding: 1rem;
-		}
+		to { transform: rotate(360deg); }
 	}
 </style>

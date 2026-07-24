@@ -10,7 +10,18 @@ export type FilterType =
 	| 'brightness'
 	| 'contrast';
 
-export type LayoutType = 'strip-2x2' | 'strip-4x1';
+export type LayoutType = 'strip-3x1' | 'strip-4x1';
+
+export interface CustomTemplate {
+	id: string;
+	name: string;
+	dataUrl: string;
+	width: number;
+	height: number;
+	layout: LayoutType;
+	overlayOnTop: boolean;
+	createdAt: number;
+}
 
 export interface Photo {
 	id: string;
@@ -27,4 +38,5 @@ export interface PhotoStrip {
 	layout: LayoutType;
 	frame?: string;
 	background?: string;
+	customTemplate?: CustomTemplate;
 }

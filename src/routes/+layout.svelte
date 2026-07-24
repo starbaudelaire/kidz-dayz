@@ -48,23 +48,19 @@
 
 {@render children()}
 
-<!-- Theme Toggle Button -->
+<!-- Floating Theme Toggle Button (shadcn style) -->
 <button
-	class="theme-toggle"
+	class="theme-toggle-btn"
 	onclick={toggleTheme}
 	type="button"
 	title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
 	aria-label="Toggle theme"
 >
-	<div class="toggle-track">
-		<div class="toggle-icon toggle-sun" class:active={!darkMode}>
-			<Sun size={16} strokeWidth={2.5} />
-		</div>
-		<div class="toggle-icon toggle-moon" class:active={darkMode}>
-			<Moon size={16} strokeWidth={2.5} />
-		</div>
-		<div class="toggle-thumb" class:dark={darkMode}></div>
-	</div>
+	{#if darkMode}
+		<Sun size={18} class="theme-icon text-amber-400" />
+	{:else}
+		<Moon size={18} class="theme-icon text-zinc-700" />
+	{/if}
 </button>
 
 <style>
@@ -76,115 +72,32 @@
 		color-scheme: dark;
 	}
 
-	.theme-toggle {
+	.theme-toggle-btn {
 		position: fixed;
-		bottom: calc(2rem + var(--safe-area-inset-bottom));
+		bottom: calc(1.5rem + var(--safe-area-inset-bottom));
 		right: calc(1.5rem + var(--safe-area-inset-right));
-		width: 64px;
-		height: 36px;
-		padding: 0;
-		background: var(--bg-secondary);
-		border: 1px solid var(--border-color);
-		border-radius: 999px;
-		cursor: pointer;
-		box-shadow: var(--shadow-md);
-		z-index: 90;
-		transition: all 0.3s var(--ease-out-expo);
-		overflow: hidden;
-	}
-
-	.theme-toggle:hover {
-		transform: scale(1.05);
-		box-shadow: var(--shadow-lg);
-	}
-
-	.theme-toggle:active {
-		transform: scale(0.98);
-	}
-
-	.toggle-track {
-		position: relative;
-		width: 100%;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0 6px;
-	}
-
-	.toggle-icon {
+		width: 42px;
+		height: 42px;
+		border-radius: 9999px;
+		background: hsl(var(--card));
+		border: 1px solid hsl(var(--border));
+		color: hsl(var(--foreground));
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 24px;
-		height: 24px;
-		color: var(--text-muted);
-		transition: all 0.3s var(--ease-out-expo);
-		z-index: 1;
+		cursor: pointer;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+		z-index: 90;
+		transition: all 0.2s var(--ease-out-expo);
 	}
 
-	.toggle-icon.active {
-		color: var(--accent);
+	.theme-toggle-btn:hover {
+		transform: scale(1.08);
+		background: hsl(var(--accent));
+		border-color: hsl(var(--ring) / 0.3);
 	}
 
-	.toggle-sun {
-		color: #f59e0b;
-	}
-
-	.toggle-sun.active {
-		color: #f59e0b;
-	}
-
-	.toggle-moon {
-		color: var(--text-muted);
-	}
-
-	.toggle-moon.active {
-		color: #8b5cf6;
-	}
-
-	.toggle-thumb {
-		position: absolute;
-		top: 4px;
-		left: 4px;
-		width: 28px;
-		height: 28px;
-		background: var(--bg-tertiary);
-		border-radius: 50%;
-		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-		transition: all 0.3s var(--ease-out-back);
-	}
-
-	.toggle-thumb.dark {
-		left: calc(100% - 32px);
-		background: #8b5cf6;
-	}
-
-	@media (max-width: 640px) {
-		.theme-toggle {
-			bottom: calc(1.5rem + var(--safe-area-inset-bottom));
-			right: calc(1rem + var(--safe-area-inset-right));
-			width: 56px;
-			height: 32px;
-		}
-
-		.toggle-thumb {
-			width: 24px;
-			height: 24px;
-		}
-
-		.toggle-thumb.dark {
-			left: calc(100% - 28px);
-		}
-
-		.toggle-icon {
-			width: 20px;
-			height: 20px;
-		}
-
-		.toggle-icon :global(svg) {
-			width: 14px;
-			height: 14px;
-		}
+	.theme-toggle-btn:active {
+		transform: scale(0.95);
 	}
 </style>
